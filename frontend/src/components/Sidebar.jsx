@@ -13,9 +13,19 @@ const NavItem = ({ to, icon, label }) => (
 const ThemeToggle = () => {
   const { theme, toggleTheme } = useTheme();
   return (
-    <button className="theme-toggle" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-      {theme === 'dark' ? '☀️' : '🌙'}
-    </button>
+    <label className="theme-toggle" title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+      <input
+        type="checkbox"
+        checked={theme === 'dark'}
+        onChange={toggleTheme}
+        aria-label="Toggle day and night theme"
+      />
+      <span className="slider" />
+      <span className="theme-icons">
+        <span>☀️</span>
+        <span>🌙</span>
+      </span>
+    </label>
   );
 };
 

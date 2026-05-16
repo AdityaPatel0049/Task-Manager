@@ -7,18 +7,34 @@ import { Loading, EmptyState, ColorPicker, PROJECT_COLORS } from '../components/
 export default function ProjectsPage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const toast = useToast();
   const navigate = useNavigate();
 
   useEffect(() => {
-    api.get('/projects').then(setProjects).finally(() => setLoading(false));
+    api.get('/projects')
+      .then(setProjects)
+      .catch(err => {
+        setError(err.message || 'Failed to load projects');
+        toast(err.message || 'Failed to load projects');
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   // Check if opened via /projects/new route
+  const canCreateProject = projects.some(p => p.my_role === 'admin');
+
   useEffect(() => {
-    if (window.location.pathname === '/projects/new') setShowCreate(true);
-  }, []);
+    if (window.location.pathname === '/projects/new' && !loading) {
+      if (canCreateProject) {
+        setShowCreate(true);
+      } else {
+        toast('Only admins can create new projects');
+        navigate('/projects');
+      }
+    }
+  }, [canCreateProject, loading, navigate, toast]);
 
   const onCreate = (project) => {
     setProjects(p => [project, ...p]);
@@ -37,13 +53,26 @@ export default function ProjectsPage() {
             <div className="page-title">Projects</div>
             <div className="page-subtitle">{projects.length} project{projects.length !== 1 ? 's' : ''} in your workspace</div>
           </div>
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ New Project</button>
+          {canCreateProject && (
+            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ New Project</button>
+          )}
         </div>
       </div>
 
       {projects.length === 0 ? (
-        <EmptyState icon="⬡" title="No projects yet" desc="Create your first project to get started"
-          action={<button className="btn btn-primary" onClick={() => setShowCreate(true)}>Create Project</button>} />
+        <EmptyState
+          icon="⬡"
+          title={error ? 'Unable to load projects' : 'No projects yet'}
+          desc={error ? `${error}. Try refreshing or logging in again.` : (canCreateProject ? 'Create your first project to get started' : 'Ask an admin to create a project for you.')}
+          action={(
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              {canCreateProject ? (
+                <button className="btn btn-primary" onClick={() => setShowCreate(true)}>Create Project</button>
+              ) : null}
+              <button className="btn btn-secondary" onClick={() => window.location.reload()}>Refresh</button>
+            </div>
+          )}
+        />
       ) : (
         <div className="projects-grid">
           {projects.map(p => <ProjectCard key={p.id} project={p} />)}

@@ -23,6 +23,9 @@ router.get('/', auth, (req, res) => {
 
 router.post('/', auth, (req, res) => {
   const db = getDb();
+  const adminCount = db.prepare('SELECT COUNT(*) AS count FROM project_members WHERE user_id = ? AND role = ?').get(req.user.id, 'admin');
+  if (!adminCount || adminCount.count === 0) return res.status(403).json({ error: 'Only admins can create projects' });
+
   const { name, description, color } = req.body;
   if (!name) return res.status(400).json({ error: 'Project name required' });
 
@@ -38,6 +41,22 @@ router.post('/', auth, (req, res) => {
     FROM projects p JOIN users u ON u.id = p.owner_id WHERE p.id = ?
   `).get(id);
   res.status(201).json(project);
+});
+
+router.get('/:id/users', auth, (req, res) => {
+  const db = getDb();
+  const myRole = db.prepare('SELECT role FROM project_members WHERE project_id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!myRole || myRole.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+
+  const users = db.prepare(`
+    SELECT u.id, u.name, u.email, u.avatar_color,
+      pm.role as project_role
+    FROM users u
+    LEFT JOIN project_members pm ON pm.user_id = u.id AND pm.project_id = ?
+    ORDER BY u.name
+  `).all(req.params.id);
+
+  res.json(users);
 });
 
 router.get('/:id', auth, (req, res) => {
@@ -101,9 +120,14 @@ router.post('/:id/members', auth, (req, res) => {
   const myRole = db.prepare('SELECT role FROM project_members WHERE project_id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!myRole || myRole.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
 
-  const { email, role } = req.body;
-  const user = db.prepare('SELECT id, name, email, avatar_color FROM users WHERE email = ?').get(email);
-  if (!user) return res.status(404).json({ error: 'User not found with that email' });
+  const { identifier, role } = req.body;
+  if (!identifier) return res.status(400).json({ error: 'Email address or user ID is required' });
+
+  const user = identifier.includes('@')
+    ? db.prepare('SELECT id, name, email, avatar_color FROM users WHERE email = ?').get(identifier)
+    : db.prepare('SELECT id, name, email, avatar_color FROM users WHERE id = ?').get(identifier);
+
+  if (!user) return res.status(404).json({ error: 'User not found with that email or ID' });
 
   const existing = db.prepare('SELECT id FROM project_members WHERE project_id = ? AND user_id = ?').get(req.params.id, user.id);
   if (existing) return res.status(400).json({ error: 'User already a member' });

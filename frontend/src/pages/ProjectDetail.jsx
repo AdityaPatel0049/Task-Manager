@@ -68,7 +68,13 @@ export default function ProjectDetail() {
   if (loading) return <Loading />;
   if (!project) return null;
 
-  const pct = tasks.length > 0 ? Math.round((tasks.filter(t => t.status === 'done').length / tasks.length) * 100) : 0;
+  const statusCounts = {
+    todo: tasks.filter(t => t.status === 'todo').length,
+    in_progress: tasks.filter(t => t.status === 'in_progress').length,
+    done: tasks.filter(t => t.status === 'done').length,
+  };
+  const pct = tasks.length > 0 ? Math.round((statusCounts.done / tasks.length) * 100) : 0;
+  const overdueCount = tasks.filter(t => isOverdue(t.due_date) && t.status !== 'done').length;
 
   return (
     <div>
@@ -86,7 +92,9 @@ export default function ProjectDetail() {
             <div className="page-subtitle">{project.description || 'No description'}</div>
           </div>
           <div className="flex gap-2" style={{ alignItems: 'center' }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowMembers(true)}>👥 Members ({project.members?.length || 0})</button>
+            <button className="btn btn-primary btn-sm" onClick={() => setShowMembers(true)}>
+              {isAdmin ? 'Manage Members' : 'View Team'} ({project.members?.length || 0})
+            </button>
             {isAdmin && <button className="btn btn-secondary btn-sm" onClick={() => setShowSettings(true)}>⚙ Settings</button>}
             {isAdmin && (
               <button className="btn btn-primary btn-sm" onClick={toggleProjectStatus} disabled={statusLoading}>
@@ -97,8 +105,8 @@ export default function ProjectDetail() {
           </div>
         </div>
 
-        <div style={{ padding: '0 0 4px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ flex: 1, maxWidth: 300 }}>
+        <div style={{ padding: '0 0 4px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 260, maxWidth: 320 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 12, color: 'var(--text3)' }}>
               <span>{tasks.length} tasks</span><span>{pct}% complete</span>
             </div>
@@ -106,10 +114,94 @@ export default function ProjectDetail() {
               <div className="progress-fill" style={{ width: `${pct}%` }} />
             </div>
           </div>
+          <div style={{ flex: 1, minWidth: 240, display: 'grid', gap: 8, minHeight: 60 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text3)' }}>
+              <span>To Do</span><strong>{statusCounts.todo}</strong>
+            </div>
+            <div style={{ height: 8, background: 'rgba(59,130,246,0.1)', borderRadius: 999, overflow: 'hidden' }}>
+              <div style={{ width: `${tasks.length ? (statusCounts.todo / tasks.length) * 100 : 0}%`, height: '100%', background: '#2563eb' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text3)' }}>
+              <span>In Progress</span><strong>{statusCounts.in_progress}</strong>
+            </div>
+            <div style={{ height: 8, background: 'rgba(234,179,8,0.12)', borderRadius: 999, overflow: 'hidden' }}>
+              <div style={{ width: `${tasks.length ? (statusCounts.in_progress / tasks.length) * 100 : 0}%`, height: '100%', background: '#ca8a04' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text3)' }}>
+              <span>Done</span><strong>{statusCounts.done}</strong>
+            </div>
+            <div style={{ height: 8, background: 'rgba(34,197,94,0.12)', borderRadius: 999, overflow: 'hidden' }}>
+              <div style={{ width: `${tasks.length ? (statusCounts.done / tasks.length) * 100 : 0}%`, height: '100%', background: '#16a34a' }} />
+            </div>
+          </div>
           <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
             <div className="tabs">
               <button className={`tab ${tab === 'board' ? 'active' : ''}`} onClick={() => setTab('board')}>Board</button>
               <button className={`tab ${tab === 'list' ? 'active' : ''}`} onClick={() => setTab('list')}>List</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="project-insights">
+        <div className="insight-card">
+          <div className="insight-title">Task Progress</div>
+          <div className="insight-value">{pct}% Complete</div>
+          <div className="insight-meta">{tasks.length} tasks across this project</div>
+          <div className="insight-graph">
+            <div className="graph-bar" style={{ width: `${statusCounts.todo / Math.max(tasks.length, 1) * 100}%`, background: '#3b82f6' }} />
+            <div className="graph-bar" style={{ width: `${statusCounts.in_progress / Math.max(tasks.length, 1) * 100}%`, background: '#f59e0b' }} />
+            <div className="graph-bar" style={{ width: `${statusCounts.done / Math.max(tasks.length, 1) * 100}%`, background: '#22c55e' }} />
+          </div>
+        </div>
+        <div className="insight-card flowchart-card">
+          <div className="insight-title">Workflow Progress</div>
+          <div className="flowchart">
+            <div className="flow-node">
+              <div className="flow-node-title">To Do</div>
+              <div className="flow-node-count">{statusCounts.todo}</div>
+            </div>
+            <div className="flow-connector" />
+            <div className="flow-node">
+              <div className="flow-node-title">In Progress</div>
+              <div className="flow-node-count">{statusCounts.in_progress}</div>
+            </div>
+            <div className="flow-connector" />
+            <div className="flow-node">
+              <div className="flow-node-title">Done</div>
+              <div className="flow-node-count">{statusCounts.done}</div>
+            </div>
+          </div>
+          <div className="insight-meta">A quick visual of how tasks move through the workflow.</div>
+        </div>
+        <div className="insight-card member-action-card">
+          <div className="insight-title">Team Members</div>
+          <div className="insight-value">{project.members?.length || 0}</div>
+          <div className="insight-meta">Manage your project team and roles.</div>
+          <button className="btn btn-primary btn-sm" onClick={() => setShowMembers(true)}>
+            {isAdmin ? '+ Add Members' : 'View Members'}
+          </button>
+        </div>
+        <div className="insight-card">
+          <div className="insight-title">Current Status</div>
+          <div className="insight-pill-list">
+            <span className="insight-pill pill-blue">To Do {statusCounts.todo}</span>
+            <span className="insight-pill pill-yellow">In Progress {statusCounts.in_progress}</span>
+            <span className="insight-pill pill-green">Done {statusCounts.done}</span>
+          </div>
+          <div className="insight-meta">{overdueCount} overdue task{overdueCount === 1 ? '' : 's'}</div>
+          <div className="insight-meta">{project.members?.length || 0} project members</div>
+        </div>
+        <div className="insight-card">
+          <div className="insight-title">Quick Actions</div>
+          <div className="insight-action-grid">
+            <div className="action-block">
+              <div className="action-label">Add Task</div>
+              <div className="action-value">Create a new task and assign it instantly.</div>
+            </div>
+            <div className="action-block">
+              <div className="action-label">Status Update</div>
+              <div className="action-value">Members can label their tasks directly in the task details.</div>
             </div>
           </div>
         </div>
@@ -329,6 +421,10 @@ function TaskDetailModal({ task, onClose, onSave, onDelete, members, isAdmin, cu
   const toast = useToast();
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+  const canChangeStatus = isAdmin || task.creator_id === currentUser?.id || task.assignee_id === currentUser?.id;
+  const canEditTask = isAdmin || task.creator_id === currentUser?.id;
+  const canChangeAssignee = isAdmin || task.creator_id === currentUser?.id;
+
   const loadComments = async () => {
     const t = await api.get(`/tasks/${task.id}`);
     setComments(t.comments || []);
@@ -391,23 +487,43 @@ function TaskDetailModal({ task, onClose, onSave, onDelete, members, isAdmin, cu
               <textarea className="textarea" style={{ minHeight: 80 }} value={form.description} onChange={e => set('description', e.target.value)} placeholder="Add description..." />
             </div>
             <div className="input-row">
-              <div className="form-group">
+              <div className="form-group" style={{ flex: 2 }}>
                 <label className="label">Status</label>
-                <select className="select" value={form.status} onChange={e => set('status', e.target.value)}>
+                <select className="select" value={form.status} onChange={e => set('status', e.target.value)} disabled={!canChangeStatus}>
                   <option value="todo">To Do</option>
                   <option value="in_progress">In Progress</option>
                   <option value="done">Done</option>
                 </select>
+                {!canChangeStatus && (
+                  <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text3)' }}>
+                    Only the assignee, creator, or project admin may label the task status.
+                  </div>
+                )}
               </div>
               <div className="form-group">
                 <label className="label">Priority</label>
-                <select className="select" value={form.priority} onChange={e => set('priority', e.target.value)}>
+                <select className="select" value={form.priority} onChange={e => set('priority', e.target.value)} disabled={!canEditTask}>
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
                   <option value="high">High</option>
                 </select>
               </div>
             </div>
+            {canChangeStatus && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14, marginBottom: 10 }}>
+                {['todo', 'in_progress', 'done'].map(statusOption => (
+                  <button
+                    key={statusOption}
+                    type="button"
+                    className={`btn btn-ghost btn-sm ${form.status === statusOption ? 'active' : ''}`}
+                    onClick={() => set('status', statusOption)}
+                    style={{ textTransform: 'capitalize' }}
+                  >
+                    {statusOption === 'todo' ? 'To Do' : statusOption === 'in_progress' ? 'In Progress' : 'Done'}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="input-row">
               <div className="form-group">
                 <label className="label">Assignee</label>
@@ -455,23 +571,55 @@ function TaskDetailModal({ task, onClose, onSave, onDelete, members, isAdmin, cu
 }
 
 function MembersModal({ project, isAdmin, onClose }) {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [role, setRole] = useState('member');
   const [adding, setAdding] = useState(false);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [availableUsers, setAvailableUsers] = useState([]);
   const [error, setError] = useState('');
   const [members, setMembers] = useState(project.members || []);
   const toast = useToast();
+
+  const loadAvailableUsers = async () => {
+    if (!project?.id) return;
+    setLoadingUsers(true);
+    try {
+      const users = await api.get(`/projects/${project.id}/users`);
+      setAvailableUsers(users);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAdmin) loadAvailableUsers();
+  }, [project?.id, isAdmin]);
 
   const addMember = async (e) => {
     e.preventDefault();
     setError('');
     setAdding(true);
     try {
-      const m = await api.post(`/projects/${project.id}/members`, { email, role });
+      const m = await api.post(`/projects/${project.id}/members`, { identifier, role });
       setMembers(ms => [...ms, m]);
-      setEmail('');
+      setAvailableUsers(us => us.map(u => u.id === m.id ? { ...u, project_role: m.role } : u));
+      setIdentifier('');
       toast('Member added!');
     } catch (err) { setError(err.message); }
+    finally { setAdding(false); }
+  };
+
+  const addUserById = async (userId) => {
+    setError('');
+    setAdding(true);
+    try {
+      const m = await api.post(`/projects/${project.id}/members`, { identifier: userId, role: 'member' });
+      setMembers(ms => [...ms, m]);
+      setAvailableUsers(us => us.map(u => u.id === userId ? { ...u, project_role: 'member' } : u));
+      toast('Member added!');
+    } catch (err) { toast(err.message, 'error'); }
     finally { setAdding(false); }
   };
 
@@ -480,6 +628,7 @@ function MembersModal({ project, isAdmin, onClose }) {
     try {
       await api.delete(`/projects/${project.id}/members/${userId}`);
       setMembers(ms => ms.filter(m => m.id !== userId));
+      setAvailableUsers(us => us.map(u => u.id === userId ? { ...u, project_role: null } : u));
       toast('Member removed');
     } catch (err) { toast(err.message, 'error'); }
   };
@@ -488,6 +637,7 @@ function MembersModal({ project, isAdmin, onClose }) {
     try {
       await api.put(`/projects/${project.id}/members/${userId}`, { role: newRole });
       setMembers(ms => ms.map(m => m.id === userId ? { ...m, role: newRole } : m));
+      setAvailableUsers(us => us.map(u => u.id === userId ? { ...u, project_role: newRole } : u));
       toast('Role updated');
     } catch (err) { toast(err.message, 'error'); }
   };
@@ -507,7 +657,7 @@ function MembersModal({ project, isAdmin, onClose }) {
               <form onSubmit={addMember}>
                 <div className="input-row">
                   <div className="form-group" style={{ flex: 2 }}>
-                    <input className="input" type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} required />
+                    <input className="input" type="text" placeholder="Email address or user ID" value={identifier} onChange={e => setIdentifier(e.target.value)} required />
                   </div>
                   <div className="form-group" style={{ flex: 1 }}>
                     <select className="select" value={role} onChange={e => setRole(e.target.value)}>
@@ -527,6 +677,7 @@ function MembersModal({ project, isAdmin, onClose }) {
                 <div className="member-info">
                   <div className="member-name">{m.name}</div>
                   <div className="member-email">{m.email}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>ID: <code style={{ color: 'var(--text3)' }}>{m.id}</code></div>
                 </div>
                 {isAdmin && m.id !== project.owner_id ? (
                   <div style={{ display: 'flex', gap: 6 }}>
@@ -543,6 +694,36 @@ function MembersModal({ project, isAdmin, onClose }) {
               </div>
             ))}
           </div>
+          {isAdmin && (
+            <div style={{ marginTop: 24 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 12 }}>Registered Users</div>
+              {loadingUsers ? (
+                <div style={{ color: 'var(--text3)', fontSize: 12 }}>Loading users...</div>
+              ) : (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {availableUsers.map(u => (
+                    <div key={u.id} className="member-item" style={{ alignItems: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+                        <Avatar name={u.name} color={u.avatar_color} />
+                        <div className="member-info">
+                          <div className="member-name">{u.name}</div>
+                          <div className="member-email">{u.email}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>ID: <code style={{ color: 'var(--text3)' }}>{u.id}</code></div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        {u.project_role ? (
+                          <span className={`role-badge role-${u.project_role}`}>{u.project_role}</span>
+                        ) : (
+                          <button className="btn btn-primary btn-sm" disabled={adding} onClick={() => addUserById(u.id)}>Add</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <div className="modal-footer">
           <button className="btn btn-secondary" onClick={onClose}>Close</button>

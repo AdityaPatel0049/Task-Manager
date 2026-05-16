@@ -7,16 +7,31 @@ import { Loading, StatusBadge, PriorityIcon, formatDate, isOverdue } from '../co
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [canCreateProject, setCanCreateProject] = useState(false);
   const { user } = useAuth();
 
   useEffect(() => {
     api.get('/tasks/dashboard').then(setData).finally(() => setLoading(false));
+    api.get('/projects').then(projects => {
+      setCanCreateProject(projects.some(p => p.my_role === 'admin'));
+    }).catch(() => {
+      setCanCreateProject(false);
+    });
   }, []);
 
   if (loading) return <Loading />;
 
   const s = data?.stats || {};
   const percent = s.total > 0 ? Math.round((s.done / s.total) * 100) : 0;
+  const chartProjects = (data?.projectStats || []).slice(0, 6);
+  const width = 620;
+  const height = 140;
+  const margin = { left: 36, right: 28, top: 24, bottom: 34 };
+  const step = chartProjects.length > 1 ? width / (chartProjects.length - 1) : 0;
+  const chartPoints = chartProjects.map((p, idx) => {
+    const pct = p.total_tasks > 0 ? Math.round((p.done_tasks / p.total_tasks) * 100) : 0;
+    return { pct, name: p.name, color: p.color || '#3b82f6' };
+  });
 
   return (
     <div className="page-panel">
@@ -25,9 +40,13 @@ export default function Dashboard() {
           <div className="hero-title">Good {getGreeting()}, {user?.name?.split(' ')[0]} 👋</div>
           <div className="hero-copy">Here's what's happening across your projects. Track progress, spot overdue tasks, and build the next milestone with confidence.</div>
           <div className="hero-actions">
-            <Link to="/projects/new" className="btn btn-primary" style={{ minWidth: 160, background: 'linear-gradient(135deg, #0a84ff, #5e5ce6)', boxShadow: '0 10px 30px rgba(10, 132, 255, 0.24)' }}>
-              + New Project
-            </Link>
+            {canCreateProject ? (
+              <Link to="/projects/new" className="btn btn-primary" style={{ minWidth: 160, background: 'linear-gradient(135deg, #0a84ff, #5e5ce6)', boxShadow: '0 10px 30px rgba(10, 132, 255, 0.24)' }}>
+                + New Project
+              </Link>
+            ) : (
+              <span className="hero-pill" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text3)' }}>Admins only</span>
+            )}
             <span className="hero-pill">Live dashboard</span>
           </div>
         </div>
@@ -39,6 +58,33 @@ export default function Dashboard() {
           <strong>{percent}%</strong>
           <span>Completed</span>
         </div>
+      </div>
+
+      <div className="card project-progress-graph-card">
+        <div className="section-header" style={{ marginBottom: 14 }}>
+          <div>
+            <div className="section-title">Task Progress</div>
+            <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>Last 7 days activity</div>
+          </div>
+          <Link to="/projects" className="btn btn-ghost btn-sm">All projects →</Link>
+        </div>
+        {chartProjects.length === 0 ? (
+          <div style={{ color: 'var(--text3)', fontSize: 13, textAlign: 'center', padding: '32px 0' }}>No project progress available yet</div>
+        ) : (
+          <div className="project-progress-list">
+            {chartPoints.map(pt => (
+              <div key={pt.name} className="progress-row">
+                <div className="progress-row-header">
+                  <span className="progress-row-title" title={pt.name}>{pt.name}</span>
+                  <strong>{pt.pct}%</strong>
+                </div>
+                <div className="progress-bar progress-bar-soft">
+                  <div className="progress-fill" style={{ width: `${pt.pct}%`, background: pt.color }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="stat-grid">
@@ -73,10 +119,13 @@ export default function Dashboard() {
 
         <div className="card">
           <div className="section-header" style={{ marginBottom: 12 }}>
-            <div className="section-title">Project Progress</div>
+            <div>
+              <div className="section-title">Project Progress</div>
+              <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 4 }}>Admin sees all projects; members see only their assigned projects.</div>
+            </div>
             <Link to="/projects" className="btn btn-ghost btn-sm">All projects →</Link>
           </div>
-          {data?.projectStats?.length === 0 && <div style={{ color: 'var(--text3)', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>No projects yet</div>}
+          {data?.projectStats?.length === 0 && <div style={{ color: 'var(--text3)', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>No projects available for your role yet</div>}
           {data?.projectStats?.map(p => {
             const pct = p.total_tasks > 0 ? Math.round((p.done_tasks / p.total_tasks) * 100) : 0;
             return (
